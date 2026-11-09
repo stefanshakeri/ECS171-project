@@ -17,17 +17,40 @@ class InvalidConfig(ValueError):
 
 
 class SearchSpace:
-    def __init__(self, spec: dict):
-        self.spec = spec
+    def __init__(self, spec: dict, fixed: dict | None = None):
+        self.spec = spec            # searched hyper-parameters
+        self.fixed = fixed or {}    # settings held constant across all trials
+        blind = [p["blind_name"] for p in spec.values()]
+        if len(set(blind)) != len(blind):
+            raise ValueError(f"duplicate blind_name in search space: {blind}")
 
     @classmethod
     def load(cls, path: str | Path = DEFAULT_PATH) -> "SearchSpace":
         with open(path) as f:
-            return cls(yaml.safe_load(f))
+            raw = yaml.safe_load(f)
+        return cls(raw["hyperparameters"], raw.get("fixed"))
 
     @property
     def names(self) -> list[str]:
         return list(self.spec)
+
+    def describe(self, blind: bool = False) -> str:
+        """Human-readable search space for LLM prompts. Blind mode uses x1..x5 and omits
+        descriptions so that nothing reveals what each dimension is."""
+        lines = []
+        for name, p in self.spec.items():
+            key = p["blind_name"] if blind else name
+            if p["type"] == "categorical":
+                rng = f"one of {p['choices']}"
+            else:
+                rng = f"{p['type']} in [{p['low']:g}, {p['high']:g}]"
+                if p.get("log"):
+                    rng += ", log scale"
+                if p.get("zero_prob"):
+                    rng += ", or exactly 0"
+            desc = "" if blind or "description" not in p else f": {p['description']}"
+            lines.append(f"- {key} ({rng}){desc}")
+        return "\n".join(lines)
 
     def to_blind(self, config: Config) -> Config:
         return {self.spec[k]["blind_name"]: v for k, v in config.items()}
@@ -68,6 +91,8 @@ class SearchSpace:
                     raise InvalidConfig(f"{name}={v!r} not in {p['choices']}")
                 clean[name] = v
                 continue
+            if isinstance(v, bool):
+                raise InvalidConfig(f"{name}={v!r} is not numeric")
             try:
                 v = float(v)
             except (TypeError, ValueError):

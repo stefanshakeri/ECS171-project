@@ -1,12 +1,12 @@
-"""Download MNIST and Fashion-MNIST into data/ (run once)."""
+"""Download MNIST and Fashion-MNIST into data/ (run once) and print the split sizes."""
+import sys
 from pathlib import Path
 
-from torchvision import datasets
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-ROOT = Path(__file__).resolve().parent.parent / "data"
+from src.data import DATASETS, load_splits  # noqa: E402
 
 if __name__ == "__main__":
-    for cls in (datasets.MNIST, datasets.FashionMNIST):
-        for train in (True, False):
-            ds = cls(str(ROOT), train=train, download=True)
-            print(f"{cls.__name__:13s} {'train' if train else 'test ':5s} {len(ds):>6d} images")
+    for name in DATASETS:
+        s = load_splits(name, download=True)
+        print(f"{name:14s} train={len(s.train):>6d}  val={len(s.val):>6d}  test={len(s.test):>6d}")

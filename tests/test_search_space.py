@@ -49,3 +49,24 @@ def test_blind_round_trip(space):
     blind = space.to_blind(cfg)
     assert set(blind) == {"x1", "x2", "x3", "x4", "x5"}
     assert space.from_blind(blind) == cfg
+
+
+def test_matches_plan_section_5(space):
+    assert space.names == ["learning_rate", "hidden_units", "batch_size", "l2_penalty", "activation"]
+    assert [p["blind_name"] for p in space.spec.values()] == ["x1", "x2", "x3", "x4", "x5"]
+    assert space.fixed["hidden_layers"] == 1 and space.fixed["optimizer"] == "sgd"
+
+
+def test_zero_l2_is_valid(space):
+    cfg = space.sample(random.Random(0))
+    cfg["l2_penalty"] = 0
+    assert space.validate(cfg)["l2_penalty"] == 0.0
+
+
+def test_describe_blind_leaks_nothing(space):
+    text = space.describe(blind=True)
+    for name in space.names:
+        assert name not in text
+    for p in space.spec.values():
+        assert p["description"] not in text
+    assert "x1" in text and "x5" in text

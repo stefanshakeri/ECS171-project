@@ -8,10 +8,10 @@ data:
   split_seed: 0
   val_size: 10000
   train_subsample: null   # e.g. 10000 to speed up the HPO loop
+  standardize: false      # true: subtract train mean / divide by train std
 
 training:
-  epochs: 10
-  optimizer: sgd
+  epochs: 10            # model/optimizer settings are under `fixed:` in search_space.yaml
   failure_val_acc_threshold: 0.15   # val acc <= this counts as failed (chance = 0.10)
 
 llm:

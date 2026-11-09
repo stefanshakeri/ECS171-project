@@ -1,35 +1,74 @@
-# Single source of truth for the hyper-parameter search space.
-# Ranges adapted from Table 1 of Bergstra & Bengio (2012). Verify against the paper.
-# `blind_name` is used by the llm_blind condition.
+# Search space for the HPO experiments (PROJECT_PLAN §5). Single source of truth:
+# random search samples from it, LLM prompts describe it, and every proposal is
+# validated against it.
+#
+# Ranges follow the neural-network search space in Table 1 of Bergstra & Bengio (2012),
+# reduced to the 5 hyper-parameters in our proposal. The paper's other dimensions
+# (preprocessing, PCA, init scheme/scale, LR annealing, random seed) are held fixed
+# below under `fixed:`.
+#
+# Field reference:
+#   blind_name   name shown to the LLM in the llm_blind condition (x1..x5)
+#   type         float | int | categorical
+#   low / high   inclusive bounds (float, int)
+#   log          true -> random search samples log-uniformly
+#   zero_prob    random search returns exactly 0 with this probability; 0 is also a
+#                valid LLM proposal even though it is below `low`
+#   choices      allowed values (categorical)
+#   description  shown to the LLM in the llm_flag / llm_error conditions (never in blind)
 
-learning_rate:
-  blind_name: x1
-  type: float
-  low: 0.001
-  high: 10.0
-  log: true
+hyperparameters:
 
-hidden_units:
-  blind_name: x2
-  type: int
-  low: 18
-  high: 1024
-  log: true
+  learning_rate:
+    blind_name: x1
+    type: float
+    low: 0.001
+    high: 10.0
+    log: true
+    description: SGD step size.
+    # The wide range up to 10 is deliberate: high values diverge (NaN loss), which
+    # gives the failure metrics something to measure. Do not narrow it.
 
-batch_size:
-  blind_name: x3
-  type: categorical
-  choices: [20, 100]
+  hidden_units:
+    blind_name: x2
+    type: int
+    low: 18
+    high: 1024
+    log: true
+    description: Number of units in the single hidden layer.
 
-l2_penalty:
-  blind_name: x4
-  type: float
-  low: 3.1e-7
-  high: 3.1e-5
-  log: true
-  zero_prob: 0.5      # random search: 50% chance of exactly 0
+  batch_size:
+    blind_name: x3
+    type: categorical
+    choices: [20, 100]
+    description: Minibatch size for SGD.
+    # Paper's choices. Optional extension: [16, 32, 64, 128, 256]
 
-activation:
-  blind_name: x5
-  type: categorical
-  choices: [sigmoid, tanh]
+  l2_penalty:
+    blind_name: x4
+    type: float
+    low: 3.1e-7
+    high: 3.1e-5
+    log: true
+    zero_prob: 0.5
+    description: L2 weight-decay coefficient (0 disables regularization).
+
+  activation:
+    blind_name: x5
+    type: categorical
+    choices: [sigmoid, tanh]
+    description: Hidden-layer nonlinearity.
+    # Paper's choices. Optional extension: add relu
+
+# Held constant across every trial and every method (not searched).
+# Training length (epochs) lives in configs/experiment.yaml because the smoke test
+# overrides it.
+fixed:
+  hidden_layers: 1
+  optimizer: sgd
+  momentum: 0.0
+  lr_schedule: constant      # the paper also searched LR annealing; we do not
+  weight_init: glorot_uniform
+  bias_init: zeros
+  loss: cross_entropy
+  input_preprocessing: scale_0_1   # see data.standardize in experiment.yaml
