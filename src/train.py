@@ -1,31 +1,157 @@
 """Train an MLP for one config and return its validation result.
 
 This is the black-box objective. It is identical for every optimizer.
+
+Failed-trial rule (PROJECT_PLAN §6). A trial FAILS if any of these happen:
+  diverged          training loss becomes NaN/Inf (training stops at that batch)
+  below_chance      final validation accuracy <= failure_threshold (default 0.15;
+                    chance for 10 classes is 0.10)
+  exception         any runtime error during training/evaluation (OOM, bad shape, ...)
+  invalid_proposal  the optimizer's config is unparseable or out of range; nothing is
+                    trained, but the trial still counts against the trial budget
+
+Every failed trial gets val_acc = FAILED_VAL_ACC (0.0) for best-so-far curves. The
+measured accuracy, if there is one, is kept in observed_val_acc.
 """
 from __future__ import annotations
 
+import math
+import time
+
+import torch
+import torch.nn as nn
+
+from .model import build_mlp
+from .search_space import InvalidConfig, SearchSpace
 from .trial import Config, TrialResult
+
+FAILURE_VAL_ACC_THRESHOLD = 0.15
+FAILED_VAL_ACC = 0.0
+FAILURE_TYPES = ("diverged", "below_chance", "exception", "invalid_proposal")
+MAX_ERROR_CHARS = 500  # keep error messages prompt-sized
+
+
+def _failed(failure_type: str, error: str, **kw) -> TrialResult:
+    assert failure_type in FAILURE_TYPES, failure_type
+    return TrialResult(val_acc=FAILED_VAL_ACC, failed=True, failure_type=failure_type,
+                       error=error[:MAX_ERROR_CHARS], **kw)
+
+
+def invalid_proposal_result(exc: Exception | str) -> TrialResult:
+    """Result for a proposal that could not be parsed or validated (nothing is trained)."""
+    return _failed("invalid_proposal", f"invalid proposal: {exc}")
+
+
+def _device() -> torch.device:
+    return torch.device("cuda" if torch.cuda.is_available() else "cpu")
+
+
+@torch.no_grad()
+def _accuracy(model: nn.Module, X: torch.Tensor, y: torch.Tensor, batch: int = 10_000) -> float:
+    model.eval()
+    correct = 0
+    for i in range(0, len(X), batch):
+        correct += (model(X[i:i + batch]).argmax(dim=1) == y[i:i + batch]).sum().item()
+    return correct / len(X)
+
+
+class _Diverged(Exception):
+    pass
+
+
+def _fit(config: Config, train_ds, epochs: int, seed: int, device: torch.device,
+         loss_curve: list[float], weight_init: str = "glorot_uniform") -> nn.Module:
+    """Train with plain SGD (constant LR, no momentum). Appends each epoch's mean loss to
+    `loss_curve` in place, so a caller still has the partial curve if this raises.
+
+    L2 is applied through SGD weight_decay (adds l2_penalty * w to every gradient)."""
+    torch.manual_seed(seed)
+    gen = torch.Generator().manual_seed(seed)
+
+    X, y = (t.to(device) for t in train_ds.tensors)
+    model = build_mlp(int(config["hidden_units"]), config["activation"],
+                      input_dim=X.shape[1], weight_init=weight_init).to(device)
+    opt = torch.optim.SGD(model.parameters(), lr=float(config["learning_rate"]),
+                          weight_decay=float(config["l2_penalty"]))
+    loss_fn = nn.CrossEntropyLoss()
+    bs = int(config["batch_size"])
+
+    for epoch in range(1, epochs + 1):
+        model.train()
+        perm = torch.randperm(len(X), generator=gen).to(device)
+        total, n_batches = 0.0, 0
+        for b, i in enumerate(range(0, len(X), bs), start=1):
+            idx = perm[i:i + bs]
+            loss = loss_fn(model(X[idx]), y[idx])
+            if not torch.isfinite(loss):
+                raise _Diverged(f"training loss became {loss.item()} at epoch {epoch}, batch {b}")
+            opt.zero_grad()
+            loss.backward()
+            opt.step()
+            total += loss.item()
+            n_batches += 1
+        loss_curve.append(total / n_batches)
+    return model
 
 
 def train_and_evaluate(config: Config, train_ds, val_ds, epochs: int, seed: int,
-                       failure_threshold: float = 0.15) -> TrialResult:
-    """Train with SGD (lr, batch size, L2 via weight_decay from config) and evaluate on val.
+                       failure_threshold: float = FAILURE_VAL_ACC_THRESHOLD,
+                       weight_init: str = "glorot_uniform") -> TrialResult:
+    """Train one (already validated) config and score it on val, applying the failure rule.
 
-    Marks the trial failed (see PROJECT_PLAN §6) on:
-      - NaN/Inf training loss
-      - val accuracy <= failure_threshold
-      - any runtime exception (store str(exc) in `error`)
-    Records per-epoch mean training loss in `loss_curve`.
-
-    TODO: implement.
+    Never raises for a bad config: every problem becomes a failed TrialResult.
     """
-    raise NotImplementedError
+    device = _device()
+    loss_curve: list[float] = []
+    start = time.perf_counter()
+    try:
+        model = _fit(config, train_ds, epochs, seed, device, loss_curve, weight_init)
+        X_val, y_val = (t.to(device) for t in val_ds.tensors)
+        acc = _accuracy(model, X_val, y_val)
+    except _Diverged as e:
+        return _failed("diverged", f"diverged: {e}", loss_curve=loss_curve,
+                       train_time_s=time.perf_counter() - start)
+    except Exception as e:  # noqa: BLE001: any runtime error is a failed trial, by design
+        if device.type == "cuda":
+            torch.cuda.empty_cache()
+        return _failed("exception", f"{type(e).__name__}: {e}", loss_curve=loss_curve,
+                       train_time_s=time.perf_counter() - start)
+    elapsed = time.perf_counter() - start
+
+    if math.isnan(acc) or acc <= failure_threshold:
+        return _failed("below_chance",
+                       f"validation accuracy {acc:.4f} <= failure threshold {failure_threshold}",
+                       observed_val_acc=acc, loss_curve=loss_curve, train_time_s=elapsed)
+    return TrialResult(val_acc=acc, failed=False, observed_val_acc=acc,
+                       loss_curve=loss_curve, train_time_s=elapsed)
+
+
+def evaluate_proposal(raw_config: Config, space: SearchSpace, train_ds, val_ds,
+                      epochs: int, seed: int,
+                      failure_threshold: float = FAILURE_VAL_ACC_THRESHOLD
+                      ) -> tuple[Config, TrialResult]:
+    """Validate an optimizer's raw proposal, then train it. This is the single entry point
+    the experiment runner should use for every trial, for every method.
+
+    Returns (config, result). The config is the cleaned one, or the raw proposal if it was
+    invalid (so the log shows what was actually proposed).
+
+    If the proposal could not even be produced or parsed (e.g. the LLM returned non-JSON),
+    the runner should catch that and use invalid_proposal_result(exc) directly.
+    """
+    try:
+        config = space.validate(raw_config)
+    except InvalidConfig as e:
+        return raw_config, invalid_proposal_result(e)
+    return config, train_and_evaluate(
+        config, train_ds, val_ds, epochs, seed, failure_threshold,
+        weight_init=space.fixed.get("weight_init", "glorot_uniform"))
 
 
 def evaluate_test(config: Config, train_ds, test_ds, epochs: int, seed: int) -> float:
     """Retrain the best config and return test accuracy. Call once per run, at the end.
 
-    TODO: implement.
+    TODO: implement (can reuse _fit and _accuracy).
     """
     raise NotImplementedError
 

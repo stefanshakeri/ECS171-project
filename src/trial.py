@@ -11,9 +11,17 @@ Config = dict[str, Any]
 
 @dataclass
 class TrialResult:
+    # Objective value. For failed trials this is FAILED_VAL_ACC (0.0), so best-so-far
+    # curves never credit a failed trial.
     val_acc: float
     failed: bool
+    # One of FAILURE_TYPES (see src/train.py) when failed, else None.
+    failure_type: Optional[str] = None
     error: Optional[str] = None
+    # Accuracy actually measured on val, kept even when the trial failed
+    # (None if training never finished).
+    observed_val_acc: Optional[float] = None
+    # Mean training loss per completed epoch (finite values only).
     loss_curve: list[float] = field(default_factory=list)
     train_time_s: float = 0.0
 

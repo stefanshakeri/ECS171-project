@@ -41,7 +41,9 @@ class LLMOptimizer(Optimizer):
 
     def parse(self, response: str) -> dict:
         """Parse the JSON reply; in blind mode map x1..x5 back with space.from_blind().
-        Do not validate here; the runner validates so invalid proposals become failed trials.
+        Do not range-check here; the runner validates via train.evaluate_proposal so invalid
+        proposals become failed trials. If the reply is not parseable JSON, raise
+        search_space.InvalidConfig so the runner logs it as an "invalid_proposal" failure.
         TODO: implement."""
         raise NotImplementedError
 

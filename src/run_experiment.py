@@ -26,8 +26,13 @@ def main():
     #  1. load configs/experiment.yaml + SearchSpace; seed python/numpy/torch with args.seed
     #  2. train_ds, val_ds, test_ds = data.load_splits(...)
     #  3. optimizer = METHODS[args.method](space, seed=args.seed, dataset=args.dataset, ...)
-    #  4. for t in 1..trials: config = optimizer.propose(history); validate (InvalidConfig
-    #     -> failed trial); result = train_and_evaluate(...); logger.log_trial(...); history.append
+    #  4. for t in 1..trials:
+    #       try: raw = optimizer.propose(history)
+    #       except InvalidConfig as e: config, result = {}, train.invalid_proposal_result(e)
+    #       else: config, result = train.evaluate_proposal(raw, space, train_ds, val_ds,
+    #                                 epochs, seed, cfg["training"]["failure_val_acc_threshold"])
+    #       logger.log_trial(trial=t, config=config, **result.to_dict(), ...); history.append(...)
+    #     Failed trials still count toward `trials` (PROJECT_PLAN §6).
     #  5. best = argmax val_acc over non-failed trials; test_acc = evaluate_test(best)
     #  6. logger.log_final(best_config=..., best_val_acc=..., test_acc=...)
     raise NotImplementedError
