@@ -9,4 +9,4 @@ pyyaml
 python-dotenv
 jupyter
 pytest
-# LLM client: add the SDK for whichever provider we use
+anthropic

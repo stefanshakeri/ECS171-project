@@ -148,18 +148,51 @@ def evaluate_proposal(raw_config: Config, space: SearchSpace, train_ds, val_ds,
         weight_init=space.fixed.get("weight_init", "glorot_uniform"))
 
 
-def evaluate_test(config: Config, train_ds, test_ds, epochs: int, seed: int) -> float:
-    """Retrain the best config and return test accuracy. Call once per run, at the end.
+def evaluate_test(config: Config, train_ds, test_ds, epochs: int, seed: int,
+                  weight_init: str = "glorot_uniform") -> float | None:
+    """Retrain the best-by-validation config and return its test accuracy. Call once per
+    run, at the end; the test set is never shown to any optimizer.
 
-    TODO: implement (can reuse _fit and _accuracy).
+    Uses the same training seed as the trial, so on CPU this rebuilds exactly the model that
+    was scored on validation (GPU kernels may differ slightly). Returns None if retraining
+    fails, which should not happen for a config that already succeeded.
     """
-    raise NotImplementedError
+    device = _device()
+    try:
+        model = _fit(config, train_ds, epochs, seed, device, [], weight_init)
+        X_test, y_test = (t.to(device) for t in test_ds.tensors)
+        return _accuracy(model, X_test, y_test)
+    except Exception:  # noqa: BLE001: reported as a missing test accuracy, not a crash
+        return None
 
 
-def summarize_loss_curve(loss_curve: list[float]) -> str:
-    """Short text summary for the llm_error/llm_blind prompts,
-    e.g. 'loss: 2.30 -> 0.41 over 10 epochs, monotone decreasing'.
-
-    TODO: implement.
+def summarize_loss_curve(loss_curve: list[float], diverged: bool = False) -> str:
+    """Short text summary for the llm_error/llm_blind prompts (PROJECT_PLAN §7), e.g.
+        'loss: 2.30 -> 0.41 over 10 epochs, monotone decreasing'
+        'loss: 2.30 -> 1.10 -> NaN at epoch 3'
+    `loss_curve` holds completed epochs only; with diverged=True the NaN happened in the
+    epoch after the last completed one.
     """
-    raise NotImplementedError
+    if diverged:
+        epoch = len(loss_curve) + 1
+        if not loss_curve:
+            return f"loss: NaN at epoch {epoch}"
+        if len(loss_curve) == 1:
+            return f"loss: {loss_curve[0]:.2f} -> NaN at epoch {epoch}"
+        return f"loss: {loss_curve[0]:.2f} -> {loss_curve[-1]:.2f} -> NaN at epoch {epoch}"
+    if not loss_curve:
+        return "loss: no completed epochs"
+    if len(loss_curve) == 1:
+        return f"loss: {loss_curve[0]:.2f} after 1 epoch"
+
+    steps = [b - a for a, b in zip(loss_curve, loss_curve[1:])]
+    if all(s <= 0 for s in steps):
+        shape = "monotone decreasing"
+    elif all(s >= 0 for s in steps):
+        shape = "monotone increasing"
+    elif loss_curve[-1] < loss_curve[0]:
+        shape = "decreasing overall, non-monotone"
+    else:
+        shape = "increasing overall, non-monotone"
+    return (f"loss: {loss_curve[0]:.2f} -> {loss_curve[-1]:.2f} "
+            f"over {len(loss_curve)} epochs, {shape}")

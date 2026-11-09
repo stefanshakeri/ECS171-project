@@ -1,11 +1,13 @@
-Task: 10-class image classification on an unnamed image dataset with a one-hidden-layer MLP.
-Objective: maximize validation accuracy. You have {trials_left} of {total_trials} trials left.
-The 5 hyper-parameters are anonymized as x1..x5.
+Task: 10-class image classification on an unnamed image dataset with a one-hidden-layer
+MLP. The 5 hyper-parameters are anonymized as x1..x5.
+Objective: maximize validation accuracy (0 to 1).
 
 Search space:
 {search_space}
 
-Previous trials (config, validation accuracy, failed, error message, loss-curve summary):
+Previous trials, oldest first. Each line: trial number, configuration, validation accuracy,
+whether the trial failed (failed trials score 0), the error message if it failed, and a
+summary of the training-loss curve:
 {history}
 
-Propose the next configuration as JSON with keys: {keys}
+{trials_left} of {total_trials} trials remain. Propose the next configuration.

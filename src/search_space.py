@@ -53,7 +53,25 @@ class SearchSpace:
         return "\n".join(lines)
 
     def to_blind(self, config: Config) -> Config:
-        return {self.spec[k]["blind_name"]: v for k, v in config.items()}
+        """Rename known keys to x1..x5. Unknown keys (from an invalid proposal) are kept."""
+        return {self.spec[k]["blind_name"] if k in self.spec else k: v
+                for k, v in config.items()}
+
+    def output_schema(self, blind: bool = False) -> dict:
+        """JSON schema for structured LLM output: one property per hyper-parameter.
+        Categorical values are enums. Numeric bounds are deliberately NOT encoded: the API
+        does not enforce min/max, and out-of-range proposals should stay measurable as
+        "invalid_proposal" failures."""
+        props = {}
+        for name, p in self.spec.items():
+            key = p["blind_name"] if blind else name
+            if p["type"] == "categorical":
+                kind = "integer" if all(isinstance(c, int) for c in p["choices"]) else "string"
+                props[key] = {"type": kind, "enum": list(p["choices"])}
+            else:
+                props[key] = {"type": "integer" if p["type"] == "int" else "number"}
+        return {"type": "object", "properties": props,
+                "required": list(props), "additionalProperties": False}
 
     def from_blind(self, config: Config) -> Config:
         back = {p["blind_name"]: k for k, p in self.spec.items()}
