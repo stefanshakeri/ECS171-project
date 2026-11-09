@@ -1,0 +1,35 @@
+# Single source of truth for the hyper-parameter search space.
+# Ranges adapted from Table 1 of Bergstra & Bengio (2012). Verify against the paper.
+# `blind_name` is used by the llm_blind condition.
+
+learning_rate:
+  blind_name: x1
+  type: float
+  low: 0.001
+  high: 10.0
+  log: true
+
+hidden_units:
+  blind_name: x2
+  type: int
+  low: 18
+  high: 1024
+  log: true
+
+batch_size:
+  blind_name: x3
+  type: categorical
+  choices: [20, 100]
+
+l2_penalty:
+  blind_name: x4
+  type: float
+  low: 3.1e-7
+  high: 3.1e-5
+  log: true
+  zero_prob: 0.5      # random search: 50% chance of exactly 0
+
+activation:
+  blind_name: x5
+  type: categorical
+  choices: [sigmoid, tanh]

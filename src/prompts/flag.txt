@@ -1,0 +1,10 @@
+Task: 10-class image classification on {dataset} with a one-hidden-layer MLP, trained with SGD.
+Objective: maximize validation accuracy. You have {trials_left} of {total_trials} trials left.
+
+Search space:
+{search_space}
+
+Previous trials (config, validation accuracy, failed):
+{history}
+
+Propose the next configuration as JSON with keys: {keys}

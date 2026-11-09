@@ -1,0 +1,22 @@
+trials_per_run: 30
+seeds: [0, 1, 2, 3, 4]
+datasets: [mnist, fashion_mnist]
+methods: [random, llm_flag, llm_error, llm_blind]
+
+data:
+  root: data/
+  split_seed: 0
+  val_size: 10000
+  train_subsample: null   # e.g. 10000 to speed up the HPO loop
+
+training:
+  epochs: 10
+  optimizer: sgd
+  failure_val_acc_threshold: 0.15   # val acc <= this counts as failed (chance = 0.10)
+
+llm:
+  model: TODO           # exact model ID; also recorded in every log
+  temperature: 0.7
+  max_retries: 5
+
+checkpoints: [5, 10, 20, 30]  # report best-so-far val acc at these trials

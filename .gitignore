@@ -1,0 +1,24 @@
+/local-files
+
+# Data (auto-downloaded)
+data/*
+!data/.gitkeep
+
+# Raw run logs (can be large; summaries and figures are committed)
+results/raw/*
+!results/raw/.gitkeep
+
+# Secrets
+.env
+
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ipynb_checkpoints/
+.venv/
+venv/
+
+# Model checkpoints
+*.pt
+*.pth

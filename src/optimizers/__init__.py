@@ -1,0 +1,11 @@
+from functools import partial
+
+from .llm_optimizer import LLMOptimizer
+from .random_search import RandomSearch
+
+METHODS = {
+    "random": RandomSearch,
+    "llm_flag": partial(LLMOptimizer, mode="flag"),
+    "llm_error": partial(LLMOptimizer, mode="error"),
+    "llm_blind": partial(LLMOptimizer, mode="blind"),
+}
