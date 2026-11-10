@@ -82,3 +82,28 @@ def test_random_proposals_never_raise(data):
     for _ in range(5):
         _, r = evaluate_proposal(space.sample(rng), space, *data, epochs=1, seed=0)
         assert r.failed in (True, False)
+
+
+def test_high_loss_fails_but_keeps_accuracy(data):
+    # Force the rule with a tiny cap: any real loss exceeds it.
+    r = train_and_evaluate(GOOD, *data, epochs=1, seed=0, max_train_loss=1e-9)
+    assert r.failed and r.failure_type == "high_loss"
+    assert r.val_acc == FAILED_VAL_ACC and r.observed_val_acc > 0.5
+    assert "worse than uniform guessing" in r.error
+
+
+def test_blown_up_loss_is_caught_by_default(data):
+    # Huge LR: cross-entropy stays finite (no NaN) but the loss explodes past ln(10).
+    r = train_and_evaluate({**GOOD, "learning_rate": 1e30}, *data, epochs=2, seed=0)
+    assert r.failed and r.failure_type == "high_loss" and r.loss_curve[-1] > 2.31
+
+
+def test_below_chance_takes_precedence(data):
+    r = train_and_evaluate(GOOD, *data, epochs=1, seed=0, failure_threshold=1.01,
+                           max_train_loss=1e-9)
+    assert r.failure_type == "below_chance"
+
+
+def test_good_config_passes_loss_rule(data):
+    r = train_and_evaluate(GOOD, *data, epochs=2, seed=0)
+    assert not r.failed and r.loss_curve[-1] < 2.302585

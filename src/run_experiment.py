@@ -29,7 +29,8 @@ from .data import load_from_config
 from .logging_utils import RAW_DIR, ROOT, RunLogger
 from .optimizers import METHODS
 from .search_space import InvalidConfig, SearchSpace
-from .train import evaluate_proposal, evaluate_test, invalid_proposal_result
+from .train import (FAILURE_MAX_TRAIN_LOSS, evaluate_proposal, evaluate_test,
+                    invalid_proposal_result)
 from .trial import Trial, TrialResult
 
 DEFAULT_CONFIG = ROOT / "configs" / "experiment.yaml"
@@ -79,6 +80,7 @@ def run(method: str, dataset: str, seed: int, trials: int, cfg: dict,
     """
     epochs = epochs if epochs is not None else cfg["training"]["epochs"]
     threshold = cfg["training"]["failure_val_acc_threshold"]
+    max_loss = cfg["training"].get("failure_max_train_loss", FAILURE_MAX_TRAIN_LOSS)
     seed_everything(seed)
 
     space = space or SearchSpace.load()
@@ -108,7 +110,7 @@ def run(method: str, dataset: str, seed: int, trials: int, cfg: dict,
             config, result = {}, invalid_proposal_result(e)
         else:
             config, result = evaluate_proposal(raw, space, train_ds, val_ds, epochs, seed,
-                                               threshold)
+                                               threshold, max_loss)
         history.append(Trial(t, config, result))
 
         call = dict(getattr(optimizer, "last_call", {}) or {})
@@ -136,7 +138,8 @@ def run(method: str, dataset: str, seed: int, trials: int, cfg: dict,
         **(tokens if is_llm else {}),
         run_config={
             "trials": trials, "epochs": epochs, "train_seed": seed,
-            "failure_val_acc_threshold": threshold, "data": cfg["data"],
+            "failure_val_acc_threshold": threshold, "failure_max_train_loss": max_loss,
+            "data": cfg["data"],
             "fixed": space.fixed, "llm": cfg.get("llm") if is_llm else None,
             "device": "cuda" if torch.cuda.is_available() else "cpu",
         },

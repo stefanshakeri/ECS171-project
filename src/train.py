@@ -6,6 +6,12 @@ Failed-trial rule (PROJECT_PLAN §6). A trial FAILS if any of these happen:
   diverged          training loss becomes NaN/Inf (training stops at that batch)
   below_chance      final validation accuracy <= failure_threshold (default 0.15;
                     chance for 10 classes is 0.10)
+  high_loss         final-epoch mean training loss > max_train_loss (default
+                    ln(10) ~= 2.303, the loss of uniform guessing over 10 classes):
+                    training blew up even though the loss stayed finite. Cross-entropy
+                    with saturating tanh/sigmoid rarely reaches NaN, so this is how
+                    "diverged" runs at high learning rates are actually caught.
+                    (below_chance takes precedence if both apply.)
   exception         any runtime error during training/evaluation (OOM, bad shape, ...)
   invalid_proposal  the optimizer's config is unparseable or out of range; nothing is
                     trained, but the trial still counts against the trial budget
@@ -26,8 +32,9 @@ from .search_space import InvalidConfig, SearchSpace
 from .trial import Config, TrialResult
 
 FAILURE_VAL_ACC_THRESHOLD = 0.15
+FAILURE_MAX_TRAIN_LOSS = math.log(10)  # cross-entropy of a uniform 10-class guess
 FAILED_VAL_ACC = 0.0
-FAILURE_TYPES = ("diverged", "below_chance", "exception", "invalid_proposal")
+FAILURE_TYPES = ("diverged", "below_chance", "high_loss", "exception", "invalid_proposal")
 MAX_ERROR_CHARS = 500  # keep error messages prompt-sized
 
 
@@ -96,7 +103,8 @@ def _fit(config: Config, train_ds, epochs: int, seed: int, device: torch.device,
 
 def train_and_evaluate(config: Config, train_ds, val_ds, epochs: int, seed: int,
                        failure_threshold: float = FAILURE_VAL_ACC_THRESHOLD,
-                       weight_init: str = "glorot_uniform") -> TrialResult:
+                       weight_init: str = "glorot_uniform",
+                       max_train_loss: float = FAILURE_MAX_TRAIN_LOSS) -> TrialResult:
     """Train one (already validated) config and score it on val, applying the failure rule.
 
     Never raises for a bad config: every problem becomes a failed TrialResult.
@@ -122,13 +130,19 @@ def train_and_evaluate(config: Config, train_ds, val_ds, epochs: int, seed: int,
         return _failed("below_chance",
                        f"validation accuracy {acc:.4f} <= failure threshold {failure_threshold}",
                        observed_val_acc=acc, loss_curve=loss_curve, train_time_s=elapsed)
+    if loss_curve and loss_curve[-1] > max_train_loss:
+        return _failed("high_loss",
+                       f"final training loss {loss_curve[-1]:.2f} > {max_train_loss:.3f} "
+                       f"(worse than uniform guessing)",
+                       observed_val_acc=acc, loss_curve=loss_curve, train_time_s=elapsed)
     return TrialResult(val_acc=acc, failed=False, observed_val_acc=acc,
                        loss_curve=loss_curve, train_time_s=elapsed)
 
 
 def evaluate_proposal(raw_config: Config, space: SearchSpace, train_ds, val_ds,
                       epochs: int, seed: int,
-                      failure_threshold: float = FAILURE_VAL_ACC_THRESHOLD
+                      failure_threshold: float = FAILURE_VAL_ACC_THRESHOLD,
+                      max_train_loss: float = FAILURE_MAX_TRAIN_LOSS
                       ) -> tuple[Config, TrialResult]:
     """Validate an optimizer's raw proposal, then train it. This is the single entry point
     the experiment runner should use for every trial, for every method.
@@ -145,7 +159,8 @@ def evaluate_proposal(raw_config: Config, space: SearchSpace, train_ds, val_ds,
         return raw_config, invalid_proposal_result(e)
     return config, train_and_evaluate(
         config, train_ds, val_ds, epochs, seed, failure_threshold,
-        weight_init=space.fixed.get("weight_init", "glorot_uniform"))
+        weight_init=space.fixed.get("weight_init", "glorot_uniform"),
+        max_train_loss=max_train_loss)
 
 
 def evaluate_test(config: Config, train_ds, test_ds, epochs: int, seed: int,

@@ -13,6 +13,7 @@ data:
 training:
   epochs: 10            # model/optimizer settings are under `fixed:` in search_space.yaml
   failure_val_acc_threshold: 0.15   # val acc <= this counts as failed (chance = 0.10)
+  failure_max_train_loss: 2.302585  # ln(10): final-epoch train loss above this = failed
 
 llm:
   model: claude-opus-5-5   # exact model ID; recorded in every log line
