@@ -2,14 +2,14 @@
 # Fast sanity check: 3 trials, 1 epoch, both datasets. Logs go to results/smoke/
 # (not results/raw/) so they never mix with real runs.
 #
-#   bash scripts/smoke_test.sh                 # all methods (LLM methods need an API key)
+#   bash scripts/smoke_test.sh                 # methods in configs/experiment.yaml (LLM ones need an API key)
 #   bash scripts/smoke_test.sh random          # only the methods you list
 set -euo pipefail
 cd "$(dirname "$0")/.."
 PY="${PYTHON:-$( [ -x .venv/bin/python ] && echo .venv/bin/python || echo python )}"
 
 METHODS=("$@")
-[ ${#METHODS[@]} -eq 0 ] && METHODS=(random llm_flag llm_error llm_blind)
+[ ${#METHODS[@]} -eq 0 ] && read -ra METHODS <<< "$("$PY" scripts/config_list.py methods)"
 
 for d in mnist fashion_mnist; do
   for m in "${METHODS[@]}"; do

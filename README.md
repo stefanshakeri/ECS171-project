@@ -20,14 +20,15 @@ python scripts/download_data.py    # caches MNIST + Fashion-MNIST in data/
 # One run
 python -m src.run_experiment --method random --dataset mnist --seed 0 --trials 30
 
-# Quick sanity check (3 trials, 1 epoch, all methods, both datasets)
+# Quick sanity check (3 trials, 1 epoch, configured methods, both datasets)
 bash scripts/smoke_test.sh
 
 # Full experiment grid
 bash scripts/run_all.sh
 ```
 
-Methods: `random`, `llm_flag`, `llm_error`, `llm_blind`. Datasets: `mnist`, `fashion_mnist`.
+Methods run by default: `random`, `llm_error` (set in `configs/experiment.yaml`; `llm_flag`
+and `llm_blind` are implemented but disabled to save API credits). Datasets: `mnist`, `fashion_mnist`.
 
 ## Layout
 
