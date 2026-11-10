@@ -163,6 +163,8 @@ def parse_args(argv=None):
     ap.add_argument("--epochs", type=int, default=None,
                     help="default: training.epochs from the config")
     ap.add_argument("--config", default=str(DEFAULT_CONFIG))
+    ap.add_argument("--train-subsample", type=int, default=None,
+                    help="override data.train_subsample (e.g. 10000 for quick runs)")
     ap.add_argument("--out-dir", default=str(RAW_DIR),
                     help="where the JSONL log goes (default: results/raw)")
     return ap.parse_args(argv)
@@ -172,6 +174,8 @@ def main(argv=None):
     args = parse_args(argv)
     with open(args.config) as f:
         cfg = yaml.safe_load(f)
+    if args.train_subsample is not None:
+        cfg["data"]["train_subsample"] = args.train_subsample
     run(args.method, args.dataset, args.seed,
         trials=args.trials if args.trials is not None else cfg["trials_per_run"],
         cfg=cfg, epochs=args.epochs, out_dir=Path(args.out_dir))

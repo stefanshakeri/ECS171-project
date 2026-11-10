@@ -30,6 +30,27 @@ bash scripts/run_all.sh
 Methods run by default: `random`, `llm_error` (set in `configs/experiment.yaml`; `llm_flag`
 and `llm_blind` are implemented but disabled to save API credits). Datasets: `mnist`, `fashion_mnist`.
 
+## Analysis
+
+```bash
+python -m analysis.aggregate    # results/raw/*.jsonl -> results/summary/ (CSVs + accuracy_table.md)
+python -m analysis.plots        # -> results/figures/ (efficiency, failures, hyper-parameter focus)
+
+# Notebooks (or open them and Run All). EDA uses the downloaded data plus the free
+# preliminary random-search runs in results/prelim/.
+jupyter nbconvert --to notebook --execute --inplace analysis/eda.ipynb
+jupyter nbconvert --to notebook --execute --inplace analysis/exploration.ipynb
+```
+
+Preliminary runs for the mid-quarter report (random search only, no API cost):
+
+```bash
+for d in mnist fashion_mnist; do
+  python -m src.run_experiment --method random --dataset $d --seed 0 --trials 30 \
+    --epochs 3 --train-subsample 10000 --out-dir results/prelim
+done
+```
+
 ## Layout
 
 | Path | Contents |

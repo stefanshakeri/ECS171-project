@@ -8,6 +8,7 @@ data/*
 results/raw/*
 !results/raw/.gitkeep
 results/smoke/
+results/prelim/
 
 # Secrets
 .env

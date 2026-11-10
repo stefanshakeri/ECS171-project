@@ -1,0 +1,3 @@
+dataset,model,val_acc
+MNIST,logistic regression (10k train),0.9016
+Fashion-MNIST,logistic regression (10k train),0.827
