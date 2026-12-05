@@ -10,5 +10,6 @@ python-dotenv
 jupyter
 pytest
 anthropic
+optuna
 fastapi
 uvicorn[standard]

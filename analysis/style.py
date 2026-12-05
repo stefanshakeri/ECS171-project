@@ -30,10 +30,11 @@ CONTEXT_GRAY = "#d6d5cf"   # de-emphasized "all other points" in small multiples
 SEQ_STEPS = ["#cde2fb", "#9ec5f4", "#6da7ec", "#3987e5", "#256abf", "#184f95", "#0d366b"]
 SEQ_CMAP = matplotlib.colors.LinearSegmentedColormap.from_list("seq_blue", ["#fcfcfb", *SEQ_STEPS])
 
-METHOD_ORDER = ["random", "llm_error", "llm_flag", "llm_blind"]
+METHOD_ORDER = ["random", "llm_error", "llm_flag", "llm_blind", "bo_tpe"]
 METHOD_COLORS = dict(zip(METHOD_ORDER, SLOTS))
 METHOD_LABELS = {"random": "Random search", "llm_error": "LLM, error feedback",
-                 "llm_flag": "LLM, failed flag", "llm_blind": "LLM, blind"}
+                 "llm_flag": "LLM, failed flag", "llm_blind": "LLM, blind",
+                 "bo_tpe": "Bayesian opt. (TPE)"}
 
 DATASET_ORDER = ["mnist", "fashion_mnist"]
 DATASET_LABELS = {"mnist": "MNIST", "fashion_mnist": "Fashion-MNIST"}
