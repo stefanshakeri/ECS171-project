@@ -1,0 +1,279 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tuning with an LLM</title>
+<meta name="description" content="An interactive demo: watch Claude and random search tune the hyper-parameters of a neural network on MNIST and Fashion-MNIST.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%232a78d6'/%3E%3Cpath d='M7 23 L13 15 L18 19 L25 9' stroke='white' stroke-width='3' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="/static/app.css">
+</head>
+<body>
+<header class="top">
+  <div class="wrap top-inner">
+    <a class="brand" href="#intro">Tuning with an LLM</a>
+    <nav aria-label="Sections">
+      <a href="#knobs">Knobs</a>
+      <a href="#play">Train one</a>
+      <a href="#race">Random vs. LLM</a>
+      <a href="#about">The study</a>
+    </nav>
+    <button id="theme" class="ghost icon-btn" type="button" aria-label="Switch color theme" title="Switch color theme">◐</button>
+  </div>
+</header>
+
+<main>
+<section id="intro" class="wrap hero">
+  <p class="eyebrow">ECS 171 · LLMs for hyper-parameter optimization</p>
+  <h1>Can an LLM tune a neural network better than chance?</h1>
+  <p class="lede">Before a neural network can learn, someone has to pick its settings: how big the steps are, how many neurons it has, and more. These are <strong>hyper-parameters</strong>. Picking them is slow guesswork, because the only way to score a choice is to train the whole network and test it.</p>
+  <p class="lede">This page lets you watch two ways of guessing. <strong>Random search</strong> picks settings at random. <strong>Claude</strong>, a large language model, reads every result so far and decides what to try next.</p>
+
+  <figure class="loop" aria-label="The tuning loop">
+    <div class="loop-step"><span class="loop-n">1</span><strong>Propose</strong><span>A method picks 5 settings</span></div>
+    <div class="loop-arrow" aria-hidden="true">→</div>
+    <div class="loop-step"><span class="loop-n">2</span><strong>Train</strong><span>A small network learns from images</span></div>
+    <div class="loop-arrow" aria-hidden="true">→</div>
+    <div class="loop-step"><span class="loop-n">3</span><strong>Score</strong><span>Accuracy on images it never trained on</span></div>
+    <div class="loop-arrow" aria-hidden="true">→</div>
+    <div class="loop-step"><span class="loop-n">4</span><strong>Repeat</strong><span>Each result is one "trial"</span></div>
+    <figcaption>Each pass through this loop is one <em>trial</em>. A good method finds high accuracy in few trials and wastes few trials on settings that break training.</figcaption>
+  </figure>
+</section>
+
+<section id="knobs" class="wrap section">
+  <h2><span class="step">1</span>The five knobs</h2>
+  <p class="section-lede">The network is a one-hidden-layer perceptron (MLP). It reads a 28×28 image as 784 numbers and outputs one of 10 classes. Both methods choose these five values, within the same ranges as Bergstra &amp; Bengio (2012):</p>
+  <div class="cards" id="knob-cards"></div>
+</section>
+
+<section id="play" class="wrap section">
+  <h2><span class="step">2</span>You be the optimizer</h2>
+  <p class="section-lede">Set the knobs, train the network, and watch the training loss fall (or not). Try a few settings and see how fast you can beat the others. Each run trains for real on this server.</p>
+
+  <div class="panel play-grid">
+    <form id="play-form" class="controls" autocomplete="off">
+      <div class="presets" role="group" aria-label="Presets">
+        <span class="label">Try a preset</span>
+        <button type="button" class="chip-btn" data-preset="good">A sensible start</button>
+        <button type="button" class="chip-btn" data-preset="high">Learning rate too high</button>
+        <button type="button" class="chip-btn" data-preset="low">Learning rate too low</button>
+        <button type="button" class="chip-btn" data-preset="tiny">Tiny network</button>
+      </div>
+      <div class="field">
+        <label for="p-dataset">Dataset</label>
+        <select id="p-dataset" name="dataset">
+          <option value="mnist">MNIST (handwritten digits)</option>
+          <option value="fashion_mnist">Fashion-MNIST (clothing)</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="p-lr">Learning rate <output id="p-lr-out"></output></label>
+        <input id="p-lr" type="range" min="0" max="1000" step="1">
+        <div class="scale"><span>0.001</span><span>log scale</span><span>10</span></div>
+      </div>
+      <div class="field">
+        <label for="p-hu">Hidden units <output id="p-hu-out"></output></label>
+        <input id="p-hu" type="range" min="0" max="1000" step="1">
+        <div class="scale"><span>18</span><span>log scale</span><span>1024</span></div>
+      </div>
+      <div class="field">
+        <span class="label" id="p-bs-label">Batch size</span>
+        <div class="seg" role="radiogroup" aria-labelledby="p-bs-label">
+          <label><input type="radio" name="batch_size" value="20"><span>20</span></label>
+          <label><input type="radio" name="batch_size" value="100" checked><span>100</span></label>
+        </div>
+      </div>
+      <div class="field">
+        <label for="p-l2">L2 penalty <output id="p-l2-out"></output></label>
+        <div class="row">
+          <label class="check"><input id="p-l2-on" type="checkbox"> on</label>
+          <input id="p-l2" type="range" min="0" max="1000" step="1" disabled>
+        </div>
+        <div class="scale"><span>3.1e-7</span><span>log scale</span><span>3.1e-5</span></div>
+      </div>
+      <div class="field">
+        <span class="label" id="p-act-label">Activation</span>
+        <div class="seg" role="radiogroup" aria-labelledby="p-act-label">
+          <label><input type="radio" name="activation" value="sigmoid"><span>sigmoid</span></label>
+          <label><input type="radio" name="activation" value="tanh" checked><span>tanh</span></label>
+        </div>
+      </div>
+      <details class="more">
+        <summary>Training budget</summary>
+        <div class="field two">
+          <div>
+            <label for="p-epochs">Epochs</label>
+            <select id="p-epochs"></select>
+          </div>
+          <div>
+            <label for="p-size">Training images</label>
+            <select id="p-size"></select>
+          </div>
+        </div>
+        <p class="hint">An epoch is one pass over the training images. The experiment uses 10 epochs on 50,000 images; the demo uses less so each run takes seconds.</p>
+      </details>
+      <div class="actions">
+        <button id="p-run" class="primary" type="submit">Train this network</button>
+        <button id="p-stop" class="ghost" type="button" hidden>Stop</button>
+      </div>
+    </form>
+
+    <div class="play-out">
+      <div class="chart-head">
+        <h3>Training loss</h3>
+        <p class="hint">Lower is better. Above the dashed line the network does worse than guessing uniformly.</p>
+      </div>
+      <div id="play-chart" class="chart" role="img" aria-label="Training loss over epochs"></div>
+      <div id="play-status" class="status" aria-live="polite">Pick settings and press <strong>Train this network</strong>.</div>
+      <div id="play-result" class="result" hidden></div>
+    </div>
+  </div>
+
+  <div class="panel" id="my-trials-panel" hidden>
+    <div class="chart-head">
+      <h3>Your trials</h3>
+      <p class="hint">You are doing what the optimizers do: propose, train, score, repeat. Failed trials count as 0.</p>
+    </div>
+    <div class="table-wrap"><table class="trials" id="my-trials"></table></div>
+  </div>
+</section>
+
+<section id="race" class="wrap section">
+  <h2><span class="step">3</span>Random search vs. Claude</h2>
+  <p class="section-lede">Both methods get the same number of trials, the same data and the same training seed. Random search ignores what happened before. Claude sees every earlier trial: its settings, its accuracy, whether it failed and why, and how the loss moved. Then it proposes the next one.</p>
+
+  <div class="tabs" role="tablist" aria-label="Run mode">
+    <button role="tab" id="tab-live" aria-selected="true" aria-controls="race-live">Run live</button>
+    <button role="tab" id="tab-replay" aria-selected="false" aria-controls="race-replay">Replay a recorded run</button>
+  </div>
+
+  <div class="panel">
+    <form id="race-live" class="race-form" role="tabpanel" aria-labelledby="tab-live" autocomplete="off">
+      <div class="field"><label for="r-dataset">Dataset</label>
+        <select id="r-dataset"><option value="mnist">MNIST</option><option value="fashion_mnist">Fashion-MNIST</option></select></div>
+      <div class="field"><label for="r-trials">Trials each</label><select id="r-trials"></select></div>
+      <div class="field"><label for="r-epochs">Epochs</label><select id="r-epochs"></select></div>
+      <div class="field"><label for="r-size">Training images</label><select id="r-size"></select></div>
+      <div class="field"><label for="r-seed">Seed</label><input id="r-seed" type="number" min="0" max="10000" value="0"></div>
+      <div class="field"><label for="r-feedback">Claude sees</label>
+        <select id="r-feedback">
+          <option value="error">Scores, failures, error messages and loss summaries</option>
+          <option value="flag">Scores and a failed yes/no only</option>
+        </select></div>
+      <div class="field" id="r-code-field" hidden><label for="r-code">Access code</label><input id="r-code" type="password" autocomplete="off"></div>
+      <label class="check field-check"><input id="r-llm" type="checkbox" checked> Include Claude</label>
+      <div class="actions">
+        <button id="r-run" class="primary" type="submit">Start the race</button>
+        <button id="r-stop" class="ghost" type="button" hidden>Stop</button>
+      </div>
+      <p id="r-note" class="hint full"></p>
+    </form>
+
+    <form id="race-replay" class="race-form" role="tabpanel" aria-labelledby="tab-replay" hidden autocomplete="off">
+      <div class="field grow"><label for="rp-select">Recorded run</label><select id="rp-select"></select></div>
+      <div class="field"><label for="rp-speed">Speed</label>
+        <select id="rp-speed"><option value="1">Normal</option><option value="2.5">Fast</option><option value="0">Instant</option></select></div>
+      <div class="actions">
+        <button id="rp-run" class="primary" type="submit">Replay</button>
+        <button id="rp-stop" class="ghost" type="button" hidden>Stop</button>
+      </div>
+      <p id="rp-detail" class="hint full"></p>
+    </form>
+  </div>
+
+  <div id="race-status" class="status" aria-live="polite"></div>
+
+  <div id="race-out" hidden>
+    <div class="lanes">
+      <article class="lane" data-lane="random">
+        <header><span class="swatch s-random" aria-hidden="true"></span><h3>Random search</h3><span class="lane-meta" data-role="meta"></span></header>
+        <div class="lane-body">
+          <p class="lane-explain">Draws each setting at random from its range. It never looks at earlier results.</p>
+          <div class="current" data-role="current"></div>
+          <div class="chart mini" data-role="loss"></div>
+        </div>
+      </article>
+      <article class="lane" data-lane="llm">
+        <header><span class="swatch s-llm" aria-hidden="true"></span><h3>Claude</h3><span class="lane-meta" data-role="meta"></span></header>
+        <div class="lane-body">
+          <p class="lane-explain">Reads the full history and proposes one configuration as JSON.</p>
+          <div class="current" data-role="current"></div>
+          <div class="chart mini" data-role="loss"></div>
+          <div class="llm-io">
+            <details data-role="prompt-box"><summary>What Claude was shown <span class="muted" data-role="prompt-meta"></span></summary><pre data-role="prompt"></pre></details>
+            <details data-role="thinking-box" hidden><summary>Claude's thinking (summary)</summary><p class="thinking" data-role="thinking"></p></details>
+            <div class="reply" data-role="reply-box" hidden>
+              <div class="reply-head">Claude replied <span class="muted" data-role="reply-meta"></span></div>
+              <p class="rationale" data-role="rationale"></p>
+              <pre data-role="reply"></pre>
+            </div>
+          </div>
+        </div>
+      </article>
+    </div>
+
+    <div class="grid2">
+      <div class="panel">
+        <div class="chart-head">
+          <h3>Best accuracy so far</h3>
+          <p class="hint">Validation accuracy of the best successful trial up to each point. Higher and earlier is better.</p>
+        </div>
+        <div id="best-chart" class="chart" role="img" aria-label="Best validation accuracy so far, by trial"></div>
+      </div>
+      <div class="panel">
+        <div class="chart-head">
+          <h3>Where each method searched</h3>
+          <p class="hint">Every proposal by learning rate and hidden units. Hollow marks are failed trials; numbers are trial order.</p>
+        </div>
+        <div id="map-chart" class="chart" role="img" aria-label="Proposals by learning rate and hidden units"></div>
+      </div>
+    </div>
+
+    <div id="race-summary" class="panel summary" hidden></div>
+
+    <div class="panel">
+      <div class="chart-head"><h3>All trials</h3><p class="hint">The same data as the charts, as a table.</p></div>
+      <div class="table-wrap"><table class="trials" id="race-table"></table></div>
+    </div>
+  </div>
+</section>
+
+<section id="about" class="wrap section">
+  <h2><span class="step">4</span>The study behind this page</h2>
+  <div class="about-grid">
+    <div>
+      <h3>The question</h3>
+      <p>Bergstra and Bengio (2012) showed that random search beats grid search, because only a few hyper-parameters matter for any one dataset. Random search still wastes trials, though: it never learns from them. This project asks whether an LLM that reads the trial history does better: <strong>does it reach a good accuracy in fewer trials, and does it stop proposing settings that fail?</strong></p>
+      <h3>When a trial counts as failed</h3>
+      <ul class="tight">
+        <li>The loss becomes NaN or infinite (training <em>diverged</em>).</li>
+        <li>The final training loss is above ln 10 ≈ 2.30, which is worse than guessing all 10 classes equally.</li>
+        <li>Validation accuracy is 15% or less (chance is 10%).</li>
+        <li>The proposal is outside the allowed ranges or can't be read.</li>
+      </ul>
+      <p>A failed trial scores 0 and still uses up one of the method's trials.</p>
+    </div>
+    <div>
+      <h3>How this demo differs from the experiment</h3>
+      <ul class="tight">
+        <li><strong>Less training.</strong> The experiment trains each trial for 10 epochs on 50,000 images. Here you pick 1–5 epochs on 2,000–10,000 images so a trial takes seconds. Accuracies are lower as a result.</li>
+        <li><strong>Fewer trials.</strong> The experiment runs 30 trials per method on 5 seeds. One short race here is a single, noisy sample. Don't read a winner into it.</li>
+        <li><strong>Claude explains itself.</strong> In the demo, Claude adds a one-sentence rationale to each proposal, and its thinking summary is shown when it has one. The experiment asks for the configuration only, because extra text could change the proposals.</li>
+      </ul>
+      <h3>The fine print</h3>
+      <p class="muted">Fixed for every trial: one hidden layer, plain SGD without momentum, a constant learning rate, Glorot-uniform initialization and pixels scaled to [0, 1]. Validation uses 10,000 held-out training images; the test set is scored once, for each method's best configuration.</p>
+    </div>
+  </div>
+</section>
+</main>
+
+<footer class="wrap foot">
+  <p>ECS 171 project · UC Davis · Built on PyTorch, FastAPI and the Claude API (<span id="model-name">claude-opus-5-5</span>).</p>
+</footer>
+
+<div id="tip" class="tip" role="tooltip" hidden></div>
+<script src="/static/charts.js"></script>
+<script src="/static/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,63 @@
+{
+ "search_space": {
+  "learning_rate": {
+   "blind_name": "x1",
+   "type": "float",
+   "low": 0.001,
+   "high": 10.0,
+   "log": true,
+   "description": "SGD step size."
+  },
+  "hidden_units": {
+   "blind_name": "x2",
+   "type": "int",
+   "low": 18,
+   "high": 1024,
+   "log": true,
+   "description": "Number of units in the single hidden layer."
+  },
+  "batch_size": {
+   "blind_name": "x3",
+   "type": "categorical",
+   "choices": [
+    20,
+    100
+   ],
+   "description": "Minibatch size for SGD."
+  },
+  "l2_penalty": {
+   "blind_name": "x4",
+   "type": "float",
+   "low": 3.1e-07,
+   "high": 3.1e-05,
+   "log": true,
+   "zero_prob": 0.5,
+   "description": "L2 weight-decay coefficient (0 disables regularization)."
+  },
+  "activation": {
+   "blind_name": "x5",
+   "type": "categorical",
+   "choices": [
+    "sigmoid",
+    "tanh"
+   ],
+   "description": "Hidden-layer nonlinearity."
+  }
+ },
+ "describe": "- learning_rate (float in [0.001, 10], log scale): SGD step size.\n- hidden_units (int in [18, 1024], log scale): Number of units in the single hidden layer.\n- batch_size (one of [20, 100]): Minibatch size for SGD.\n- l2_penalty (float in [3.1e-07, 3.1e-05], log scale, or exactly 0): L2 weight-decay coefficient (0 disables regularization).\n- activation (one of ['sigmoid', 'tanh']): Hidden-layer nonlinearity.",
+ "fixed": {
+  "hidden_layers": 1,
+  "optimizer": "sgd",
+  "momentum": 0.0,
+  "lr_schedule": "constant",
+  "weight_init": "glorot_uniform",
+  "bias_init": "zeros",
+  "loss": "cross_entropy",
+  "input_preprocessing": "scale_0_1"
+ },
+ "prompts": {
+  "system": "You are an expert in tuning neural-network hyper-parameters. You are running a sequential\nhyper-parameter search: each turn you see every trial so far and propose exactly ONE new\nconfiguration to evaluate next. Use the results of earlier trials to decide where to search.\nPropose values inside the stated ranges; out-of-range proposals waste a trial.\nReply with a single JSON object containing the configuration and nothing else.",
+  "error": "Task: 10-class image classification on {dataset} (28x28 grayscale images, flattened to 784\ninputs) with a one-hidden-layer MLP trained with plain SGD for a fixed number of epochs.\nObjective: maximize validation accuracy (0 to 1).\n\nSearch space:\n{search_space}\n\nPrevious trials, oldest first. Each line: trial number, configuration, validation accuracy,\nwhether the trial failed (failed trials score 0), the error message if it failed, and a\nsummary of the training-loss curve:\n{history}\n\n{trials_left} of {total_trials} trials remain. Propose the next configuration.",
+  "flag": "Task: 10-class image classification on {dataset} (28x28 grayscale images, flattened to 784\ninputs) with a one-hidden-layer MLP trained with plain SGD for a fixed number of epochs.\nObjective: maximize validation accuracy (0 to 1).\n\nSearch space:\n{search_space}\n\nPrevious trials, oldest first. Each line: trial number, configuration, validation accuracy,\nand whether the trial failed (failed trials score 0):\n{history}\n\n{trials_left} of {total_trials} trials remain. Propose the next configuration."
+ }
+}

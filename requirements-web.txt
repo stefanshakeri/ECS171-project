@@ -1,0 +1,8 @@
+# Web demo (webapp/). torch and torchvision are installed separately in the Dockerfile from
+# the CPU-only index, which keeps the image about 1.5 GB smaller than the default CUDA build.
+fastapi==0.165.0
+uvicorn[standard]==0.55.0
+anthropic==2.7.0
+python-dotenv==1.2.4
+PyYAML==6.0.3
+numpy==2.4.6

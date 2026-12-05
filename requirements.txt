@@ -10,3 +10,5 @@ python-dotenv
 jupyter
 pytest
 anthropic
+fastapi
+uvicorn[standard]

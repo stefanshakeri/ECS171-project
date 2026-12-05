@@ -1,4 +1,4 @@
-/local-files
+local-files/
 
 # Data (auto-downloaded)
 data/*
@@ -24,3 +24,4 @@ venv/
 # Model checkpoints
 *.pt
 *.pth
+results/logs/

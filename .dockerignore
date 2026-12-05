@@ -1,0 +1,16 @@
+# Never send secrets or local data into the image build.
+.env
+.env.*
+.git
+.venv
+venv
+local-files/
+data
+results
+report
+analysis
+tests
+**/__pycache__
+**/*.pyc
+.pytest_cache
+.ipynb_checkpoints

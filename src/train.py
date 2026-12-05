@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import math
 import time
+from typing import Callable, Optional
 
 import torch
 import torch.nn as nn
@@ -66,12 +67,24 @@ class _Diverged(Exception):
     pass
 
 
+class TrialCancelled(Exception):
+    """Raised by a progress callback to stop training (not a failed trial)."""
+
+
+# progress(epoch, batch, n_batches, mean loss of the last few batches). Used by the web
+# demo to stream a live loss curve; the experiments never pass it. It may raise to cancel.
+ProgressFn = Callable[[int, int, int, float], None]
+
+
 def _fit(config: Config, train_ds, epochs: int, seed: int, device: torch.device,
-         loss_curve: list[float], weight_init: str = "glorot_uniform") -> nn.Module:
+         loss_curve: list[float], weight_init: str = "glorot_uniform",
+         progress: Optional[ProgressFn] = None, progress_points: int = 20) -> nn.Module:
     """Train with plain SGD (constant LR, no momentum). Appends each epoch's mean loss to
     `loss_curve` in place, so a caller still has the partial curve if this raises.
 
-    L2 is applied through SGD weight_decay (adds l2_penalty * w to every gradient)."""
+    L2 is applied through SGD weight_decay (adds l2_penalty * w to every gradient).
+    If `progress` is given it is called about `progress_points` times per epoch; it does
+    not change the training itself."""
     torch.manual_seed(seed)
     gen = torch.Generator().manual_seed(seed)
 
@@ -82,11 +95,13 @@ def _fit(config: Config, train_ds, epochs: int, seed: int, device: torch.device,
                           weight_decay=float(config["l2_penalty"]))
     loss_fn = nn.CrossEntropyLoss()
     bs = int(config["batch_size"])
+    batches_per_epoch = math.ceil(len(X) / bs)
+    every = max(1, batches_per_epoch // max(1, progress_points))
 
     for epoch in range(1, epochs + 1):
         model.train()
         perm = torch.randperm(len(X), generator=gen).to(device)
-        total, n_batches = 0.0, 0
+        total, n_batches, window, n_window = 0.0, 0, 0.0, 0
         for b, i in enumerate(range(0, len(X), bs), start=1):
             idx = perm[i:i + bs]
             loss = loss_fn(model(X[idx]), y[idx])
@@ -97,6 +112,12 @@ def _fit(config: Config, train_ds, epochs: int, seed: int, device: torch.device,
             opt.step()
             total += loss.item()
             n_batches += 1
+            if progress is not None:
+                window += loss.item()
+                n_window += 1
+                if b % every == 0 or b == batches_per_epoch:
+                    progress(epoch, b, batches_per_epoch, window / n_window)
+                    window, n_window = 0.0, 0
         loss_curve.append(total / n_batches)
     return model
 
@@ -104,18 +125,24 @@ def _fit(config: Config, train_ds, epochs: int, seed: int, device: torch.device,
 def train_and_evaluate(config: Config, train_ds, val_ds, epochs: int, seed: int,
                        failure_threshold: float = FAILURE_VAL_ACC_THRESHOLD,
                        weight_init: str = "glorot_uniform",
-                       max_train_loss: float = FAILURE_MAX_TRAIN_LOSS) -> TrialResult:
+                       max_train_loss: float = FAILURE_MAX_TRAIN_LOSS,
+                       progress: Optional[ProgressFn] = None) -> TrialResult:
     """Train one (already validated) config and score it on val, applying the failure rule.
 
-    Never raises for a bad config: every problem becomes a failed TrialResult.
+    Never raises for a bad config: every problem becomes a failed TrialResult. The one
+    exception is an error raised by `progress` itself (the web demo uses that to cancel),
+    which propagates as TrialCancelled.
     """
     device = _device()
     loss_curve: list[float] = []
     start = time.perf_counter()
     try:
-        model = _fit(config, train_ds, epochs, seed, device, loss_curve, weight_init)
+        model = _fit(config, train_ds, epochs, seed, device, loss_curve, weight_init,
+                     progress=progress)
         X_val, y_val = (t.to(device) for t in val_ds.tensors)
         acc = _accuracy(model, X_val, y_val)
+    except TrialCancelled:
+        raise
     except _Diverged as e:
         return _failed("diverged", f"diverged: {e}", loss_curve=loss_curve,
                        train_time_s=time.perf_counter() - start)
@@ -142,7 +169,8 @@ def train_and_evaluate(config: Config, train_ds, val_ds, epochs: int, seed: int,
 def evaluate_proposal(raw_config: Config, space: SearchSpace, train_ds, val_ds,
                       epochs: int, seed: int,
                       failure_threshold: float = FAILURE_VAL_ACC_THRESHOLD,
-                      max_train_loss: float = FAILURE_MAX_TRAIN_LOSS
+                      max_train_loss: float = FAILURE_MAX_TRAIN_LOSS,
+                      progress: Optional[ProgressFn] = None
                       ) -> tuple[Config, TrialResult]:
     """Validate an optimizer's raw proposal, then train it. This is the single entry point
     the experiment runner should use for every trial, for every method.
@@ -160,7 +188,7 @@ def evaluate_proposal(raw_config: Config, space: SearchSpace, train_ds, val_ds,
     return config, train_and_evaluate(
         config, train_ds, val_ds, epochs, seed, failure_threshold,
         weight_init=space.fixed.get("weight_init", "glorot_uniform"),
-        max_train_loss=max_train_loss)
+        max_train_loss=max_train_loss, progress=progress)
 
 
 def evaluate_test(config: Config, train_ds, test_ds, epochs: int, seed: int,

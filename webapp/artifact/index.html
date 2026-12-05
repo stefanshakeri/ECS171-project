@@ -1,0 +1,556 @@
+<title>Tuning with an LLM</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<meta name="description" content="Watch Claude and random search tune a neural network's hyper-parameters, live in your browser.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&family=Space+Grotesk:wght@500;700&display=swap">
+<style>
+:root {
+  color-scheme: light;
+  --bg: #f4f3ef;
+  --surface: #fcfcfb;
+  --surface-2: #f0efea;
+  --border: #e1e0d9;
+  --border-strong: #c3c2b7;
+  --text: #0b0b0b;
+  --text-2: #52514e;
+  --muted: #6f6e69;
+  --grid: #e8e7e1;
+  --axis: #c3c2b7;
+  --accent: #2a78d6;
+  --accent-ink: #ffffff;
+  --random: #2a78d6;
+  --llm: #eb6834;
+  --good: #0a7d0a;
+  --bad: #c23434;
+  --bad-bg: #fbeaea;
+  --good-bg: #e7f4e7;
+  --warn-bg: #fdf3dc;
+  --shadow: 0 1px 2px rgba(20, 20, 15, .06), 0 2px 8px rgba(20, 20, 15, .04);
+  --radius: 12px;
+  --mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  --display: "Space Grotesk", Inter, "Segoe UI", system-ui, sans-serif;
+  --body: Inter, "Segoe UI", system-ui, -apple-system, Helvetica, Arial, sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root:where(:not([data-theme="light"])) {
+    color-scheme: dark;
+    --bg: #121211;
+    --surface: #1a1a19;
+    --surface-2: #232321;
+    --border: #2e2e2c;
+    --border-strong: #45453f;
+    --text: #f0efec;
+    --text-2: #c3c2b7;
+    --muted: #9a998f;
+    --grid: #2a2a27;
+    --axis: #4a4a44;
+    --accent: #3987e5;
+    --accent-ink: #ffffff;
+    --random: #3987e5;
+    --llm: #d95926;
+    --good: #3cc23c;
+    --bad: #e66767;
+    --bad-bg: #3a2020;
+    --good-bg: #1c3320;
+    --warn-bg: #3a3120;
+    --shadow: none;
+  }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #121211;
+  --surface: #1a1a19;
+  --surface-2: #232321;
+  --border: #2e2e2c;
+  --border-strong: #45453f;
+  --text: #f0efec;
+  --text-2: #c3c2b7;
+  --muted: #9a998f;
+  --grid: #2a2a27;
+  --axis: #4a4a44;
+  --accent: #3987e5;
+  --accent-ink: #ffffff;
+  --random: #3987e5;
+  --llm: #d95926;
+  --good: #3cc23c;
+  --bad: #e66767;
+  --bad-bg: #3a2020;
+  --good-bg: #1c3320;
+  --warn-bg: #3a3120;
+  --shadow: none;
+}
+
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { background: var(--bg); color: var(--text); }
+html { scroll-behavior: smooth; scroll-padding-top: 72px; }
+body {
+  margin: 0; background: var(--bg); color: var(--text);
+  font: 16px/1.55 var(--body);
+  -webkit-font-smoothing: antialiased;
+}
+.wrap { max-width: 1120px; margin: 0 auto; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+h1, h2, h3 { line-height: 1.2; margin: 0; font-family: var(--display); text-wrap: balance; }
+h1 { font-size: clamp(28px, 5vw, 44px); letter-spacing: -0.02em; max-width: 20ch; }
+h2 { font-size: clamp(22px, 3vw, 28px); letter-spacing: -0.01em; display: flex; align-items: center; gap: 12px; }
+h3 { font-size: 16px; }
+p { margin: 0 0 12px; }
+a { color: var(--accent); }
+strong { font-weight: 650; }
+.muted { color: var(--muted); }
+.hint { color: var(--muted); font-size: 13.5px; margin: 4px 0 0; }
+
+/* header */
+body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-area-inset-top, 0px); z-index: 30; background: var(--bg); }
+.top { position: sticky; top: env(safe-area-inset-top, 0px); z-index: 20; background: color-mix(in srgb, var(--bg) 88%, transparent); backdrop-filter: blur(8px); border-bottom: 1px solid var(--border); }
+.top-inner { display: flex; align-items: center; gap: 16px; height: 56px; }
+.brand { font-weight: 700; color: var(--text); text-decoration: none; white-space: nowrap; }
+nav { display: flex; gap: 4px; margin-left: auto; overflow-x: auto; }
+nav a { color: var(--text-2); text-decoration: none; font-size: 14px; padding: 6px 10px; border-radius: 8px; white-space: nowrap; }
+nav a:hover { background: var(--surface-2); color: var(--text); }
+
+/* hero */
+.hero { padding-block: 40px 8px; }
+.eyebrow { color: var(--muted); font-size: 13px; letter-spacing: .06em; text-transform: uppercase; font-weight: 600; margin-bottom: 12px; }
+.lede { font-size: 18px; color: var(--text-2); max-width: 68ch; margin-top: 16px; }
+.loop { margin: 32px 0 0; display: grid; grid-template-columns: 1fr auto 1fr auto 1fr auto 1fr; gap: 8px; align-items: stretch; }
+.loop-step { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 14px; display: flex; flex-direction: column; gap: 2px; box-shadow: var(--shadow); }
+.loop-step span:last-child { color: var(--text-2); font-size: 14px; }
+.loop-n { width: 24px; height: 24px; border-radius: 50%; background: var(--surface-2); color: var(--text-2); font-size: 13px; font-weight: 700; display: grid; place-items: center; margin-bottom: 6px; }
+.loop-arrow { align-self: center; color: var(--muted); font-size: 20px; }
+.loop figcaption { grid-column: 1 / -1; color: var(--text-2); font-size: 14.5px; margin-top: 8px; }
+@media (max-width: 760px) {
+  .loop { grid-template-columns: 1fr 1fr; }
+  .loop-arrow { display: none; }
+}
+
+/* sections */
+.section { padding-block: 56px 0; }
+.section-lede { color: var(--text-2); max-width: 72ch; margin: 12px 0 20px; }
+.step { width: 32px; height: 32px; border-radius: 9px; background: var(--text); color: var(--bg); font-size: 16px; display: inline-grid; place-items: center; flex: none; }
+.panel { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 20px; box-shadow: var(--shadow); margin-bottom: 16px; min-width: 0; }
+
+/* knob cards */
+.cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; }
+.card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 16px; box-shadow: var(--shadow); }
+.card h3 { margin-bottom: 4px; }
+.card .range { font-family: var(--mono); font-size: 12.5px; color: var(--muted); margin-bottom: 8px; }
+.card p { font-size: 14.5px; color: var(--text-2); margin-bottom: 6px; }
+.card .tradeoff { font-size: 13.5px; color: var(--text-2); border-top: 1px solid var(--border); padding-top: 8px; margin-top: 8px; }
+
+/* forms */
+label, .label { font-size: 13.5px; font-weight: 600; color: var(--text-2); display: block; margin-bottom: 6px; }
+output { font-family: var(--mono); font-weight: 600; color: var(--text); margin-left: 6px; }
+select, input[type=number], input[type=password] {
+  width: 100%; font: inherit; font-size: 15px; color: var(--text); background: var(--surface);
+  border: 1px solid var(--border-strong); border-radius: 8px; padding: 8px 10px; min-height: 40px;
+}
+input[type=range] { width: 100%; accent-color: var(--accent); }
+input[type=range]:disabled { opacity: .4; }
+.scale { display: flex; justify-content: space-between; font-size: 11.5px; color: var(--muted); font-family: var(--mono); }
+.field { margin-bottom: 16px; min-width: 0; }
+.field.two { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.row { display: flex; align-items: center; gap: 12px; }
+.check { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; margin: 0; white-space: nowrap; }
+.check input { width: 16px; height: 16px; accent-color: var(--accent); }
+.seg { display: inline-flex; border: 1px solid var(--border-strong); border-radius: 9px; padding: 3px; gap: 3px; background: var(--surface-2); }
+.seg label { margin: 0; }
+.seg input { position: absolute; opacity: 0; pointer-events: none; }
+.seg span { display: block; padding: 6px 14px; border-radius: 6px; font-weight: 600; color: var(--text-2); cursor: pointer; font-size: 14px; }
+.seg input:checked + span { background: var(--surface); color: var(--text); box-shadow: 0 0 0 1px var(--border-strong); }
+.seg input:focus-visible + span { outline: 2px solid var(--accent); outline-offset: 1px; }
+button { font: inherit; font-size: 15px; font-weight: 600; border-radius: 9px; padding: 9px 16px; cursor: pointer; border: 1px solid transparent; min-height: 40px; }
+button:focus-visible, select:focus-visible, input:focus-visible, summary:focus-visible, a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.primary { background: var(--accent); color: var(--accent-ink); }
+.primary:hover { filter: brightness(1.08); }
+.primary:disabled { opacity: .5; cursor: not-allowed; }
+.ghost { background: transparent; color: var(--text); border-color: var(--border-strong); }
+.ghost:hover { background: var(--surface-2); }
+.chip-btn { background: var(--surface-2); color: var(--text-2); border: 1px solid var(--border); font-size: 13px; padding: 5px 10px; min-height: 32px; border-radius: 999px; }
+.chip-btn:hover { color: var(--text); border-color: var(--border-strong); }
+.presets { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-bottom: 18px; }
+.presets .label { width: 100%; margin-bottom: 2px; }
+.actions { display: flex; gap: 8px; align-items: center; }
+.actions button { white-space: nowrap; }
+.race-form .actions { grid-column: span 2; }
+@media (max-width: 520px) { .race-form .actions { grid-column: auto; } }
+details.more { border-top: 1px solid var(--border); padding-top: 12px; margin-bottom: 16px; }
+details summary { cursor: pointer; font-weight: 600; font-size: 14px; color: var(--text-2); }
+details.more[open] summary { margin-bottom: 12px; }
+
+/* playground */
+.play-grid { display: grid; grid-template-columns: minmax(260px, 340px) 1fr; gap: 28px; }
+@media (max-width: 820px) { .play-grid { grid-template-columns: 1fr; } }
+.play-out { min-width: 0; display: flex; flex-direction: column; }
+.chart-head { margin-bottom: 8px; }
+.chart { position: relative; width: 100%; height: 280px; }
+.chart.mini { height: 150px; }
+.chart svg { display: block; width: 100%; height: 100%; overflow: visible; }
+.status { font-size: 14.5px; color: var(--text-2); margin: 12px 0; min-height: 1.5em; }
+.status.error { color: var(--bad); }
+.result { border-radius: 10px; padding: 14px 16px; border: 1px solid var(--border); }
+.result.ok { background: var(--good-bg); }
+.result.fail { background: var(--bad-bg); }
+.result .big { font-size: 28px; font-weight: 700; letter-spacing: -0.01em; }
+.result .verdict { font-weight: 650; }
+
+/* badges */
+.badge { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; font-weight: 650; padding: 2px 8px; border-radius: 999px; white-space: nowrap; }
+.badge.ok { background: var(--good-bg); color: var(--good); }
+.badge.fail { background: var(--bad-bg); color: var(--bad); }
+.badge.note { background: var(--warn-bg); color: var(--text-2); }
+.badge.best { background: var(--surface-2); color: var(--text); border: 1px solid var(--border-strong); }
+
+/* tables */
+.table-wrap { overflow-x: auto; }
+table.trials { width: 100%; border-collapse: collapse; font-size: 14px; font-variant-numeric: tabular-nums; }
+table.trials th { text-align: left; font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); font-weight: 650; padding: 6px 10px; border-bottom: 1px solid var(--border-strong); white-space: nowrap; }
+table.trials td { padding: 7px 10px; border-bottom: 1px solid var(--border); white-space: nowrap; }
+table.trials td.num { text-align: right; font-family: var(--mono); font-size: 13px; }
+table.trials th.num { text-align: right; }
+table.trials tr.is-best td { background: var(--surface-2); }
+.who { display: inline-flex; align-items: center; gap: 6px; }
+
+/* race */
+.tabs { display: flex; gap: 4px; margin-bottom: 10px; }
+.tabs [role=tab] { background: transparent; color: var(--text-2); border: 1px solid transparent; }
+.tabs [role=tab][aria-selected=true] { background: var(--surface); color: var(--text); border-color: var(--border); box-shadow: var(--shadow); }
+.race-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px 16px; align-items: end; }
+.race-form .field { margin: 0; }
+.race-form .field.grow { grid-column: span 2; }
+.race-form .full { grid-column: 1 / -1; margin: 0; }
+.race-form .field-check { align-self: center; }
+@media (max-width: 520px) { .race-form .field.grow { grid-column: auto; } }
+.lanes { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 16px; }
+.lanes.single { grid-template-columns: 1fr; }
+@media (max-width: 860px) { .lanes { grid-template-columns: 1fr; } }
+.lane { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow); min-width: 0; display: flex; flex-direction: column; }
+.lane > header { display: flex; align-items: center; gap: 10px; padding: 14px 18px; border-bottom: 1px solid var(--border); }
+.lane-meta { margin-left: auto; font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; text-align: right; }
+.lane-body { padding: 16px 18px; display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.lane-explain { font-size: 14px; color: var(--text-2); margin: 0; }
+.swatch { width: 14px; height: 4px; border-radius: 2px; flex: none; }
+.s-random { background: var(--random); }
+.s-llm { background: var(--llm); }
+.current { min-height: 64px; }
+.current .trial-no { font-size: 12.5px; color: var(--muted); font-weight: 600; text-transform: uppercase; letter-spacing: .04em; margin-bottom: 6px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.cfg { display: flex; flex-wrap: wrap; gap: 6px; }
+.cfg span { font-family: var(--mono); font-size: 12.5px; background: var(--surface-2); border: 1px solid var(--border); border-radius: 6px; padding: 2px 7px; }
+.cfg span b { font-family: Inter, system-ui, sans-serif; font-weight: 600; color: var(--muted); margin-right: 4px; font-size: 11.5px; }
+.current .outcome { margin-top: 8px; font-size: 14px; }
+.llm-io { display: flex; flex-direction: column; gap: 10px; }
+.llm-io details { background: var(--surface-2); border-radius: 9px; padding: 10px 12px; }
+.llm-io pre { white-space: pre-wrap; word-break: break-word; font-family: var(--mono); font-size: 12px; line-height: 1.5; margin: 10px 0 0; max-height: 340px; overflow: auto; color: var(--text-2); }
+.reply { border: 1px solid var(--border); border-left: 3px solid var(--llm); border-radius: 9px; padding: 10px 12px; }
+.reply-head { font-size: 13px; font-weight: 650; color: var(--text-2); }
+.reply pre { margin-top: 6px; max-height: none; }
+.rationale { margin: 6px 0 0; font-size: 15px; }
+.thinking { font-size: 14px; color: var(--text-2); margin: 8px 0 0; white-space: pre-wrap; }
+.grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+.grid2 .panel { margin-bottom: 16px; }
+@media (max-width: 860px) { .grid2 { grid-template-columns: 1fr; } }
+.summary h3 { margin-bottom: 12px; }
+.summary-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 16px; }
+.summary-card { border: 1px solid var(--border); border-radius: 10px; padding: 14px 16px; }
+.summary-card .head { display: flex; align-items: center; gap: 8px; font-weight: 650; margin-bottom: 8px; }
+.kv { display: grid; grid-template-columns: auto 1fr; gap: 4px 14px; font-size: 14px; }
+.kv dt { color: var(--muted); }
+.kv dd { margin: 0; font-variant-numeric: tabular-nums; font-weight: 600; text-align: right; }
+.takeaways { margin: 16px 0 0; padding-left: 20px; color: var(--text-2); }
+.takeaways li { margin-bottom: 6px; }
+
+/* about */
+.about-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 32px; margin-top: 16px; }
+.about-grid h3 { margin: 20px 0 8px; }
+.about-grid h3:first-child { margin-top: 0; }
+.about-grid p, .about-grid li { color: var(--text-2); }
+@media (max-width: 820px) { .about-grid { grid-template-columns: 1fr; gap: 8px; } }
+ul.tight { padding-left: 20px; margin: 0 0 12px; }
+ul.tight li { margin-bottom: 6px; }
+.foot { padding-block: 48px 40px; color: var(--muted); font-size: 13.5px; }
+
+/* charts */
+.ax text { fill: var(--muted); font-size: 11.5px; font-variant-numeric: tabular-nums; }
+.ax-title { fill: var(--text-2); font-size: 12px; font-weight: 600; }
+.ax line.grid { stroke: var(--grid); stroke-width: 1; }
+.ax line.base { stroke: var(--axis); stroke-width: 1; }
+.ref line { stroke: var(--text-2); stroke-width: 1; stroke-dasharray: 4 4; opacity: .7; }
+.ref text { fill: var(--text-2); font-size: 11px; }
+.empty-note { fill: var(--muted); font-size: 13px; }
+.end-label { fill: var(--text-2); font-size: 12px; font-weight: 600; }
+.pt-label { fill: var(--text-2); font-size: 10px; font-weight: 600; pointer-events: none; }
+.crosshair { stroke: var(--border-strong); stroke-width: 1; }
+.legend { display: flex; flex-wrap: wrap; gap: 14px; font-size: 13px; color: var(--text-2); margin-top: 8px; }
+.legend span { display: inline-flex; align-items: center; gap: 6px; }
+.legend i { display: inline-block; width: 14px; height: 3px; border-radius: 2px; }
+.legend i.dot { width: 9px; height: 9px; border-radius: 50%; }
+.legend i.hollow { width: 9px; height: 9px; border-radius: 50%; background: transparent !important; border: 2px solid var(--text-2); }
+.tip { position: fixed; z-index: 50; pointer-events: none; background: var(--surface); color: var(--text); border: 1px solid var(--border-strong); border-radius: 8px; padding: 8px 10px; font-size: 13px; box-shadow: 0 4px 16px rgba(0,0,0,.14); max-width: 280px; }
+.tip .t-title { font-size: 12px; color: var(--muted); margin-bottom: 4px; }
+.tip .t-row { display: flex; align-items: center; gap: 8px; }
+.tip .t-row i { width: 12px; height: 3px; border-radius: 2px; flex: none; }
+.tip .t-row b { font-variant-numeric: tabular-nums; }
+.tip .t-row span { color: var(--text-2); }
+
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+table.trials .cfg { flex-wrap: nowrap; }
+</style>
+<header class="top">
+  <div class="wrap top-inner">
+    <a class="brand" href="#intro">Tuning with an LLM</a>
+    <nav aria-label="Sections">
+      <a href="#knobs">Knobs</a>
+      <a href="#play">Train one</a>
+      <a href="#race">Random vs. Claude</a>
+      <a href="#about">The study</a>
+    </nav>
+  </div>
+</header>
+
+<main>
+<section id="intro" class="wrap hero">
+  <p class="eyebrow">ECS 171 · LLMs for hyper-parameter optimization</p>
+  <h1>Can an LLM tune a neural network better than chance?</h1>
+  <p class="lede">Before a neural network can learn, someone has to pick its settings: how big the steps are, how many neurons it has, and more. These are <strong>hyper-parameters</strong>. Picking them is slow guesswork, because the only way to score a choice is to train the whole network and test it.</p>
+  <p class="lede">This page lets you watch two ways of guessing. <strong>Random search</strong> picks settings at random. <strong>Claude</strong>, a large language model, reads every result so far and decides what to try next. Every network on this page trains for real, in your browser.</p>
+
+  <figure class="loop" aria-label="The tuning loop">
+    <div class="loop-step"><span class="loop-n">1</span><strong>Propose</strong><span>A method picks 5 settings</span></div>
+    <div class="loop-arrow" aria-hidden="true">→</div>
+    <div class="loop-step"><span class="loop-n">2</span><strong>Train</strong><span>A small network learns from images</span></div>
+    <div class="loop-arrow" aria-hidden="true">→</div>
+    <div class="loop-step"><span class="loop-n">3</span><strong>Score</strong><span>Accuracy on images it never trained on</span></div>
+    <div class="loop-arrow" aria-hidden="true">→</div>
+    <div class="loop-step"><span class="loop-n">4</span><strong>Repeat</strong><span>Each pass is one "trial"</span></div>
+    <figcaption>A good method finds high accuracy in few trials and wastes few trials on settings that break training.</figcaption>
+  </figure>
+</section>
+
+<section id="knobs" class="wrap section">
+  <h2><span class="step">1</span>The five knobs</h2>
+  <p class="section-lede">The network is a one-hidden-layer perceptron (MLP). It reads a 28×28 image as 784 numbers and outputs one of 10 classes. Both methods choose these five values, within the same ranges as Bergstra &amp; Bengio (2012):</p>
+  <div class="cards" id="knob-cards"></div>
+</section>
+
+<section id="play" class="wrap section">
+  <h2><span class="step">2</span>You be the optimizer</h2>
+  <p class="section-lede">Set the knobs, train the network, and watch the training loss fall (or not). Try a few settings and see how high you can get. A run takes a few seconds; big networks with batch size 20 take longest.</p>
+
+  <div class="panel play-grid">
+    <form id="play-form" class="controls" autocomplete="off">
+      <div class="presets" role="group" aria-label="Presets">
+        <span class="label">Try a preset</span>
+        <button type="button" class="chip-btn" data-preset="good">A sensible start</button>
+        <button type="button" class="chip-btn" data-preset="high">Learning rate too high</button>
+        <button type="button" class="chip-btn" data-preset="low">Learning rate too low</button>
+        <button type="button" class="chip-btn" data-preset="tiny">Tiny network</button>
+      </div>
+      <div class="field">
+        <label for="p-dataset">Dataset</label>
+        <select id="p-dataset">
+          <option value="mnist">MNIST (handwritten digits)</option>
+          <option value="fashion_mnist">Fashion-MNIST (clothing)</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="p-lr">Learning rate <output id="p-lr-out"></output></label>
+        <input id="p-lr" type="range" min="0" max="1000" step="1">
+        <div class="scale"><span>0.001</span><span>log scale</span><span>10</span></div>
+      </div>
+      <div class="field">
+        <label for="p-hu">Hidden units <output id="p-hu-out"></output></label>
+        <input id="p-hu" type="range" min="0" max="1000" step="1">
+        <div class="scale"><span>18</span><span>log scale</span><span>1024</span></div>
+      </div>
+      <div class="field">
+        <span class="label" id="p-bs-label">Batch size</span>
+        <div class="seg" role="radiogroup" aria-labelledby="p-bs-label">
+          <label><input id="p-bs-20" type="radio" name="batch_size" value="20"><span>20</span></label>
+          <label><input id="p-bs-100" type="radio" name="batch_size" value="100" checked><span>100</span></label>
+        </div>
+      </div>
+      <div class="field">
+        <label for="p-l2">L2 penalty <output id="p-l2-out"></output></label>
+        <div class="row">
+          <label class="check"><input id="p-l2-on" type="checkbox"> on</label>
+          <input id="p-l2" type="range" min="0" max="1000" step="1" disabled>
+        </div>
+        <div class="scale"><span>3.1e-7</span><span>log scale</span><span>3.1e-5</span></div>
+      </div>
+      <div class="field">
+        <span class="label" id="p-act-label">Activation</span>
+        <div class="seg" role="radiogroup" aria-labelledby="p-act-label">
+          <label><input id="p-act-sigmoid" type="radio" name="activation" value="sigmoid"><span>sigmoid</span></label>
+          <label><input id="p-act-tanh" type="radio" name="activation" value="tanh" checked><span>tanh</span></label>
+        </div>
+      </div>
+      <details class="more">
+        <summary>Training budget</summary>
+        <div class="field two">
+          <div><label for="p-epochs">Epochs</label><select id="p-epochs"></select></div>
+          <div><label for="p-size">Training images</label><select id="p-size"></select></div>
+        </div>
+        <p class="hint">An epoch is one pass over the training images. The experiment trains for 10 epochs on 50,000 images; your browser trains on far fewer so each run takes seconds.</p>
+      </details>
+      <div class="actions">
+        <button id="p-run" class="primary" type="submit">Train this network</button>
+        <button id="p-stop" class="ghost" type="button" hidden>Stop</button>
+      </div>
+    </form>
+
+    <div class="play-out">
+      <div class="chart-head">
+        <h3>Training loss</h3>
+        <p class="hint">Lower is better. Above the dashed line the network does worse than guessing uniformly.</p>
+      </div>
+      <div id="play-chart" class="chart" role="img" aria-label="Training loss over epochs"></div>
+      <div id="play-status" class="status" aria-live="polite">Pick settings and press Train this network.</div>
+      <div id="play-result" class="result" hidden></div>
+    </div>
+  </div>
+
+  <div class="panel" id="my-trials-panel" hidden>
+    <div class="chart-head">
+      <h3>Your trials</h3>
+      <p class="hint">You are doing what the optimizers do: propose, train, score, repeat. Failed trials count as 0.</p>
+    </div>
+    <div class="table-wrap"><table class="trials" id="my-trials"></table></div>
+  </div>
+</section>
+
+<section id="race" class="wrap section">
+  <h2><span class="step">3</span>Random search vs. Claude</h2>
+  <p class="section-lede">Both methods get the same number of trials, the same data and the same training seed. Random search ignores what happened before. Claude sees every earlier trial: its settings, its accuracy, whether it failed and why, and how the loss moved. Then it proposes the next one, using the exact prompt from the experiment.</p>
+
+  <div class="tabs" role="tablist" aria-label="Run mode">
+    <button role="tab" id="tab-live" aria-selected="true" aria-controls="race-live">Run live</button>
+    <button role="tab" id="tab-replay" aria-selected="false" aria-controls="race-replay">Replay a recorded run</button>
+  </div>
+
+  <div class="panel">
+    <form id="race-live" class="race-form" role="tabpanel" aria-labelledby="tab-live" autocomplete="off">
+      <div class="field"><label for="r-dataset">Dataset</label>
+        <select id="r-dataset"><option value="mnist">MNIST</option><option value="fashion_mnist">Fashion-MNIST</option></select></div>
+      <div class="field"><label for="r-trials">Trials each</label><select id="r-trials"></select></div>
+      <div class="field"><label for="r-epochs">Epochs</label><select id="r-epochs"></select></div>
+      <div class="field"><label for="r-size">Training images</label><select id="r-size"></select></div>
+      <div class="field"><label for="r-seed">Seed</label><input id="r-seed" type="number" min="0" max="10000" value="0"></div>
+      <div class="field"><label for="r-feedback">Claude sees</label>
+        <select id="r-feedback" disabled>
+          <option value="error">Scores, failures, error messages and loss summaries</option>
+          <option value="flag">Scores and a failed yes/no only</option>
+        </select></div>
+      <label class="check field-check"><input id="r-llm" type="checkbox" disabled> Include Claude</label>
+      <div class="actions">
+        <button id="r-run" class="primary" type="submit">Start the race</button>
+        <button id="r-stop" class="ghost" type="button" hidden>Stop</button>
+      </div>
+      <p id="r-note" class="hint full"></p>
+    </form>
+
+    <form id="race-replay" class="race-form" role="tabpanel" aria-labelledby="tab-replay" hidden autocomplete="off">
+      <div class="field grow"><label for="rp-select">Recorded run</label><select id="rp-select"></select></div>
+      <div class="field"><label for="rp-speed">Speed</label>
+        <select id="rp-speed"><option value="1">Normal</option><option value="2.5">Fast</option><option value="0">Instant</option></select></div>
+      <div class="actions">
+        <button id="rp-run" class="primary" type="submit">Replay</button>
+        <button id="rp-stop" class="ghost" type="button" hidden>Stop</button>
+      </div>
+      <p id="rp-detail" class="hint full"></p>
+    </form>
+  </div>
+
+  <div id="race-status" class="status" aria-live="polite"></div>
+
+  <div id="race-out" hidden>
+    <div class="lanes">
+      <article class="lane" data-lane="random">
+        <header><span class="swatch s-random" aria-hidden="true"></span><h3>Random search</h3><span class="lane-meta" data-role="meta"></span></header>
+        <div class="lane-body">
+          <p class="lane-explain">Draws each setting at random from its range. It never looks at earlier results.</p>
+          <div class="current" data-role="current"></div>
+          <div class="chart mini" data-role="loss"></div>
+        </div>
+      </article>
+      <article class="lane" data-lane="llm">
+        <header><span class="swatch s-llm" aria-hidden="true"></span><h3>Claude</h3><span class="lane-meta" data-role="meta"></span></header>
+        <div class="lane-body">
+          <p class="lane-explain">Reads the full history and proposes one configuration as JSON.</p>
+          <div class="current" data-role="current"></div>
+          <div class="chart mini" data-role="loss"></div>
+          <div class="llm-io">
+            <details><summary>What Claude was shown <span class="muted" data-role="prompt-meta"></span></summary><pre data-role="prompt"></pre></details>
+            <div class="reply" data-role="reply-box" hidden>
+              <div class="reply-head">Claude replied <span class="muted" data-role="reply-meta"></span></div>
+              <p class="rationale" data-role="rationale" hidden></p>
+              <pre data-role="reply"></pre>
+            </div>
+          </div>
+        </div>
+      </article>
+    </div>
+
+    <div class="grid2">
+      <div class="panel">
+        <div class="chart-head">
+          <h3>Best accuracy so far</h3>
+          <p class="hint">Validation accuracy of the best successful trial up to each point. Higher and earlier is better.</p>
+        </div>
+        <div id="best-chart" class="chart" role="img" aria-label="Best validation accuracy so far, by trial"></div>
+      </div>
+      <div class="panel">
+        <div class="chart-head">
+          <h3>Where each method searched</h3>
+          <p class="hint">Every proposal by learning rate and hidden units. Hollow marks are failed trials; numbers are trial order.</p>
+        </div>
+        <div id="map-chart" class="chart" role="img" aria-label="Proposals by learning rate and hidden units"></div>
+      </div>
+    </div>
+
+    <div id="race-summary" class="panel summary" hidden></div>
+
+    <div class="panel">
+      <div class="chart-head"><h3>All trials</h3><p class="hint">The same data as the charts, as a table.</p></div>
+      <div class="table-wrap"><table class="trials" id="race-table"></table></div>
+    </div>
+  </div>
+</section>
+
+<section id="about" class="wrap section">
+  <h2><span class="step">4</span>The study behind this page</h2>
+  <div class="about-grid">
+    <div>
+      <h3>The question</h3>
+      <p>Bergstra and Bengio (2012) showed that random search beats grid search, because only a few hyper-parameters matter for any one dataset. Random search still wastes trials, though: it never learns from them. This project asks whether an LLM that reads the trial history does better: <strong>does it reach a good accuracy in fewer trials, and does it stop proposing settings that fail?</strong></p>
+      <h3>When a trial counts as failed</h3>
+      <ul class="tight">
+        <li>The loss becomes NaN or infinite (training <em>diverged</em>).</li>
+        <li>The final training loss is above ln 10 ≈ 2.30, which is worse than guessing all 10 classes equally.</li>
+        <li>Validation accuracy is 15% or less (chance is 10%).</li>
+        <li>The proposal is outside the allowed ranges or can't be read.</li>
+      </ul>
+      <p>A failed trial scores 0 and still uses up one of the method's trials.</p>
+    </div>
+    <div>
+      <h3>How this page differs from the experiment</h3>
+      <ul class="tight">
+        <li><strong>Less training.</strong> The experiment trains each trial with PyTorch for 10 epochs on 50,000 images. Here your browser trains the same network for 1–3 epochs on 1,000–5,000 images, and scores it on 2,000 validation and 2,000 test images from the same split. Accuracies are lower as a result.</li>
+        <li><strong>Same math, different engine.</strong> The browser trainer reimplements the experiment's training step (plain SGD, Glorot initialization, the same failure rule). On identical settings its loss curves match PyTorch to about two decimal places.</li>
+        <li><strong>Fewer trials.</strong> The experiment runs 30 trials per method on 5 seeds. One short race here is a single, noisy sample.</li>
+        <li><strong>Claude explains itself.</strong> Claude gets the experiment's prompt word for word, plus a request for a one-sentence rationale. The experiment asks for the configuration only, because extra text could change the proposals.</li>
+      </ul>
+      <h3>The fine print</h3>
+      <p class="muted">Fixed for every trial: one hidden layer, plain SGD without momentum, a constant learning rate, Glorot-uniform initialization and pixels scaled to [0, 1]. Each method's best configuration is scored once on the test set. Recorded runs were trained with PyTorch on the full training set.</p>
+    </div>
+  </div>
+</section>
+</main>
+
+<footer class="wrap foot">
+  <p>ECS 171 project · UC Davis · Claude proposals use claude-opus-5-5 at medium effort when your account offers it.</p>
+</footer>
+
+<div id="tip" class="tip" role="tooltip" hidden></div>
+<script src="charts.js"></script>
+<script src="app.js"></script>
